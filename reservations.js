@@ -6,23 +6,10 @@ const fs = require('fs');
 const datetime = require('date-and-time')
 
 const startSystem = () => {
-
-	let status = {};
-
-	try {
-		status = getSystemStatus();
-	} catch(e) {
-		status = {
-			numRestaurants: 0,
-			totalReservations: 0,
-			currentBusiestRestaurantName: null,
-			systemStartTime: new Date(),
-		}
-
-		fs.writeFileSync('status.json', JSON.stringify(status))
-	}
-
-	return status;
+    if (!fs.existsSync('status.json')) {
+        fs.writeFileSync('status.json', JSON.stringify({systemStartTime: new Date()}), {flag: 'wx'})
+    }
+    return getSystemStatus()
 }
 
 /*********/
@@ -115,17 +102,19 @@ const addReservation = (restaurant, time, people) => {
 
 /// Getters - use functional array methods when possible! ///
 
-// Should return an array of obj - check to make sure restaurants.json exists
-const getAllRestaurants = () => {
-	/* Add your code below */
-	try {
-		const restaurantsJSONString = fs.readFileSync('restaurants.json')
-		return JSON.parse(restaurantsJSONString)
-	} catch (e) {
-		fs.writeFileSync('restaurants.json', JSON.stringify([]))
-		return []
-	}
-};
+// An absent store is empty. A damaged or inaccessible one must never be overwritten.
+const readRows = (file) => {
+    try {
+        const rows = JSON.parse(fs.readFileSync(file, 'utf8'))
+        if (!Array.isArray(rows)) throw new TypeError('Expected an array in ' + file)
+        return rows
+    } catch (error) {
+        if (error.code === 'ENOENT') return []
+        throw error
+    }
+}
+
+const getAllRestaurants = () => readRows('restaurants.json')
 
 // returns a list of objs
 // Should return the restaurant object if found, or an empty object if the restaurant is not found.
@@ -137,19 +126,8 @@ const getRestaurantByName = (name) => {
 	return restaurant
 };
 
-// Should return an array - check to make sure reservations.json exists
-const getAllReservations = () => {
-  /* Add your code below */
-  try {
-	const reservationsJSONString = fs.readFileSync('reservations.json')
-	return JSON.parse(reservationsJSONString)
-} catch (e) {
-	fs.writeFileSync('reservations.json', JSON.stringify([]))
-	return []
-}
-};
+const getAllReservations = () => readRows('reservations.json')
 
-// Should return an array
 const getAllReservationsForRestaurant = (name) => {
 	/* Add your code below */
 	const reservations = getAllReservations()
@@ -160,51 +138,29 @@ const getAllReservationsForRestaurant = (name) => {
 
 // Should return an array
 const getReservationsForHour = (time) => {
-	/* Add your code below */
-	const currentDateTime = parseInt(datetime.format(datetime.parse(time, 'MMM DD YYYY HH:mm:ss'), 'YYYYMMDDHHmmss'))
-	const nextHour = currentDateTime + 10000
-	const reservations = getAllReservations()
-	const result = []
-	reservations.map((reser) => {
-		const reser_time = parseInt(datetime.format(datetime.parse(reser.time, 'YYYY-MM-DDTHH:mm:ss.SSSZ', true), 'YYYYMMDDHHmmss'))
-		if (reser_time >= currentDateTime && reser_time <= nextHour) {
-			result.push(reser)
-		}
-	})
-	return result
+    const start = datetime.parse(time, 'MMM DD YYYY HH:mm:ss').getTime()
+    return getAllReservations().filter(({time}) => {
+        const elapsed = Date.parse(time) - start
+        return elapsed >= 0 && elapsed <= 60 * 60 * 1000
+    })
 }
 
-// should return a reservation object
 const checkOffEarliestReservation = (restaurantName) => {
-	// find all the reservation associated with restaurantName
+    const rows = getAllReservations()
+    let first = -1
+    rows.forEach((row, i) => {
+        if (row.restaurant !== restaurantName) return
+        if (first === -1 || Date.parse(row.time) < Date.parse(rows[first].time)) first = i
+    })
+    if (first === -1) return undefined
 
-	const reservationsForRestaurant = getAllReservationsForRestaurant(restaurantName)
-
-	const sortedReservations = reservationsForRestaurant.sort(
-		function(a, b) {
-			const int_a = parseInt(datetime.format(datetime.parse(a.time, 'YYYY-MM-DDTHH:mm:ss.SSSZ', true), 'YYYYMMDDHHmmss'))
-			const int_b = parseInt(datetime.format(datetime.parse(b.time, 'YYYY-MM-DDTHH:mm:ss.SSSZ', true), 'YYYYMMDDHHmmss'))
-			return int_a - int_b
-		})
-
-	// find the earliest reservation
-	const reservation_removed = sortedReservations[0]
-
-	// update the reservation json
-	saveReservationsToJSONFile(sortedReservations.slice(1))
-
-	// update the restaurant JSON
-	const restaurants = getAllRestaurants()
-	restaurants.map((rest) => {
-		if (rest.name === reservation_removed.restaurant) {
-			rest.numReservations -= 1
-		}
-	})
-
-	saveRestaurantsToJSONFile(restaurants)
-	
-	// should return a reservation object
- 	return reservation_removed
+    const [removed] = rows.splice(first, 1)
+    const restaurants = getAllRestaurants()
+    const restaurant = restaurants.find(row => row.name === restaurantName)
+    if (restaurant) restaurant.numReservations = rows.filter(r => r.restaurant === restaurantName).length
+    saveReservationsToJSONFile(rows)
+    saveRestaurantsToJSONFile(restaurants)
+    return removed
 }
 
 // return the new reservation info associated with the restaurant
@@ -214,7 +170,7 @@ const addDelayToReservations = (restaurant, minutes) => {
 	const reservations = getAllReservations()
 	reservations.map((reser) => {
 		if (reser.restaurant === restaurant) {
-			const new_time = datetime.addMinutes(datetime.parse(reser.time, 'YYYY-MM-DDTHH:mm:ss.SSSZ', true), minutes)
+			const new_time = datetime.addMinutes(new Date(reser.time), minutes)
 			reser.time = new_time
 			new_reservation_info.push(reser)
 		}
@@ -235,7 +191,7 @@ const find_busiest_restaurant = () => {
 			return int_b - int_a
 		}
 	)
-	return result[0].name
+	return result[0]?.name ?? null
 }
 startSystem(); // start the system to create status.json (should not be called in app.js)
 

@@ -68,17 +68,12 @@ if ('allResv' in yargs_argv) {
 	const reservationsForRestaurant = reservations.getAllReservationsForRestaurant(restaurantName); // get the arary
 	
 	// Produce output below
-	log("Reservations for Red Lobster:")
-	const sortedReservations = reservationsForRestaurant.sort(
-		function(a, b) {
-			const int_a = parseInt(datetime.format(datetime.parse(a.time, 'YYYY-MM-DDTHH:mm:ss.SSSZ', true), 'YYYYMMDDHHmmss'))
-			const int_b = parseInt(datetime.format(datetime.parse(b.time, 'YYYY-MM-DDTHH:mm:ss.SSSZ', true), 'YYYYMMDDHHmmss'))
-			return int_a - int_b
-		})
-	
-	// log the sorted array in the given format
+	log(`Reservations for ${restaurantName}:`)
+    const sortedReservations = reservationsForRestaurant.sort((a, b) => Date.parse(a.time) - Date.parse(b.time))
+
+    // log the sorted array in the given format
 	sortedReservations.map((reser) => {
-		const dateyeartime =  datetime.format(datetime.parse(reser.time, 'YYYY-MM-DDTHH:mm:ss.SSSZ', true), 'MMM DD YYYY, h:mm A,')
+		const dateyeartime =  datetime.format(new Date(reser.time), 'MMM DD YYYY, h:mm A,')
 		log(`- ${dateyeartime} table for ${reser.people}`)
 	})
 	
@@ -91,7 +86,7 @@ if ('hourResv' in yargs_argv) {
 	// Produce output below
 	log("Reservations in the next hour:")
 	reservationsForRestaurant.map((reser) => {
-		const dateyeartime =  datetime.format(datetime.parse(reser.time, 'YYYY-MM-DDTHH:mm:ss.SSSZ', true), 'MMM DD YYYY, h:mm A,')
+		const dateyeartime =  datetime.format(new Date(reser.time), 'MMM DD YYYY, h:mm A,')
 		log(`- ${reser.restaurant}: ${dateyeartime} table for ${reser.people}`)
 	})
 }
@@ -100,9 +95,12 @@ if ('checkOff' in yargs_argv) {
 	const restaurantName = yargs_argv['checkOff']
 	const earliestReservation = reservations.checkOffEarliestReservation(restaurantName); 
 	
-	// Produce output below
-	const dateyeartime =  datetime.format(datetime.parse(earliestReservation.time, 'YYYY-MM-DDTHH:mm:ss.SSSZ', true), 'MMM DD YYYY, h:mm A,')
-	log(`Checked off reservation on ${dateyeartime} table for ${earliestReservation.people}`)	
+	if (earliestReservation) {
+        const date = datetime.format(new Date(earliestReservation.time), 'MMM DD YYYY, h:mm A,')
+        log(`Checked off reservation on ${date} table for ${earliestReservation.people}`)
+    } else {
+        log(`No reservations for ${restaurantName}.`)
+    }
 }
 
 if ('addDelay' in yargs_argv) {
@@ -124,7 +122,7 @@ if ('status' in yargs_argv) {
 	log(`Number of restaurants: ${status.numRestaurants}`)
 	log(`Number of total reservations: ${status.totalReservations}`)
 	log(`Busiest restaurant: ${status.currentBusiestRestaurantName}`)
-	log(`System started at: ${datetime.format(datetime.parse(status.systemStartTime, 'YYYY-MM-DDTHH:mm:ss.SSSZ', true), 'MMM DD, YYYY, h:mm A')}`)
+	log(`System started at: ${datetime.format(new Date(status.systemStartTime), 'MMM DD, YYYY, h:mm A')}`)
 	
 }
 

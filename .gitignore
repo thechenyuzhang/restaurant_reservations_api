@@ -1,0 +1,6 @@
+# Local development files
+.DS_Store
+node_modules/
+/restaurants.json
+/reservations.json
+/status.json

@@ -1,0 +1,7 @@
+{
+  "name": "restaurant-reservations-cli",
+  "private": true,
+  "scripts": { "test": "node --test reservations.test.js" },
+  "dependencies": { "date-and-time": "2.4.3", "yargs": "17.7.2" },
+  "engines": { "node": ">=18" }
+}
