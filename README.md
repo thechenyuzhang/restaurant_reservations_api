@@ -1,19 +1,44 @@
-# Restaurant reservations • A file-backed CLI
+# Restaurant reservations · A file-backed Node.js CLI
 
-A small Node CLI stores restaurants, bookings and service status as JSON. Its key invariant is that checking off one reservation must leave every other restaurant’s bookings intact.
+Two restaurants share one set of JSON files. When a host checks in the earliest party at one restaurant, every booking at the other restaurant must survive. The command-line interface makes this small but consequential data-integrity problem easy to reproduce.
 
-## How it works
+## A New Year's Eve regression case
 
-[app.js](app.js) parses flags and prints the schedule. [reservations.js](reservations.js) owns persistence, time windows and check-off order. Use Node 18 or newer. The three JSON stores are relative to the working directory.
+The [automated test](reservations.test.js) inserts the later booking at restaurant A first. This catches an implementation that simply removes the first matching row.
 
-Try `node app.js --addRest Cafe "Corner cafe"`, then `node app.js --addResv Cafe "Jan 01 2030 18:00:00" 2` and `node app.js --allResv Cafe`. The data stays local. Use a separate directory for experiments.
+| Restaurant | Local time | Party | After checking off A |
+|---|---|---:|---|
+| A | Jan 1, 02:00 | 4 | Remains |
+| A | Dec 31, 23:55 | 2 | Removed |
+| B | Jan 1, 00:15 | 5 | Remains |
 
-## Local setup
+Two reservations should remain. A separate query for the hour starting at 23:30 must still find B across the year boundary. Together these cases exercise ordering, isolation and time arithmetic.
+
+## Reproduce locally
+
+Use Node 18 or newer and install the dependencies from the repository root.
 
 ```sh
-npm ci && npm test
+npm ci
+npm test
 ```
 
-## Results and limits
+The test runs in a temporary directory. To explore the CLI without modifying existing records, keep the program path and switch to a new working directory.
 
-The [regression test](reservations.test.js) passed in a temporary directory. It covers cross-restaurant isolation, earliest check-off, a year boundary, unknown restaurants and malformed JSON. Files with invalid JSON are preserved for recovery.
+```sh
+cli="$PWD/app.js"
+cd "$(mktemp -d)" || exit 1
+node "$cli" --addRest Cafe "Corner cafe"
+node "$cli" --addResv Cafe "Jan 01 2030 18:00:00" 2
+node "$cli" --allResv Cafe
+node "$cli" --checkOff Cafe
+node "$cli" --allRest
+```
+
+## How storage behaves
+
+[app.js](app.js) parses arguments and formats the schedule. [reservations.js](reservations.js) owns the data files, time windows and order of removal. The three stores are relative to the current working directory. A malformed JSON file raises an error and remains available for recovery.
+
+The regression suite passed for the cross-restaurant example, unknown restaurants, duplicate creation and malformed JSON. It exercises a single process. Supporting simultaneous hosts would require a separate test of concurrent reads and writes and a strategy for coordinating them.
+
+[Chenyu Zhang](https://www.chenyuzhang.com/) · [More projects](https://www.chenyuzhang.com/#home)
