@@ -1,10 +1,10 @@
-# Restaurant reservations · A file-backed Node.js CLI
+# Restaurant reservations · Who gets checked in first?
 
-Two restaurants share one set of JSON files. When a host checks in the earliest party at one restaurant, every booking at the other restaurant must survive. The command-line interface makes this small but consequential data-integrity problem easy to reproduce.
+When a host checks off the next party, the oldest entry in a file might be a later booking or belong to another restaurant. I used a small Node.js CLI to explore how to make that operation predictable with shared JSON files.
 
-## A New Year's Eve regression case
+## One check-in on New Year's Eve
 
-The [automated test](reservations.test.js) inserts the later booking at restaurant A first. This catches an implementation that simply removes the first matching row.
+[The regression test](reservations.test.js) deliberately inserts A's later booking first.
 
 | Restaurant | Local time | Party | After checking off A |
 |---|---|---:|---|
@@ -12,9 +12,12 @@ The [automated test](reservations.test.js) inserts the later booking at restaura
 | A | Dec 31, 23:55 | 2 | Removed |
 | B | Jan 1, 00:15 | 5 | Remains |
 
-Two reservations should remain. A separate query for the hour starting at 23:30 must still find B across the year boundary. Together these cases exercise ordering, isolation and time arithmetic.
+[The reservation logic](reservations.js#L140-L165) finds the earliest timestamp among rows for A, then removes one row from the full list. Two bookings survive. Starting at 23:30, a one-hour query crosses midnight and finds only B. The comparison includes both ends of the hour, so adjacent windows can count a booking on their shared boundary twice.
 
-## Reproduce locally
+The local suite passed this case, duplicate restaurant creation, check-off for an unknown restaurant and malformed JSON handling. Keeping the files readable makes a failed operation easy to inspect. Separate file writes leave concurrent hosts and interrupted updates outside the single-process guarantee.
+
+<details>
+<summary>Reproduce the case and try the CLI in a temporary directory</summary>
 
 Use Node 18 or newer and install the dependencies from the repository root.
 
@@ -35,10 +38,8 @@ node "$cli" --checkOff Cafe
 node "$cli" --allRest
 ```
 
-## How storage behaves
+[app.js](app.js) parses arguments and formats the schedule. The restaurant, reservation and status files are relative to the working directory. A malformed reservation file raises an error and remains intact for recovery.
 
-[app.js](app.js) parses arguments and formats the schedule. [reservations.js](reservations.js) owns the data files, time windows and order of removal. The three stores are relative to the current working directory. A malformed JSON file raises an error and remains available for recovery.
-
-The regression suite passed for the cross-restaurant example, unknown restaurants, duplicate creation and malformed JSON. It exercises a single process. Supporting simultaneous hosts would require a separate test of concurrent reads and writes and a strategy for coordinating them.
+</details>
 
 [Chenyu Zhang](https://www.chenyuzhang.com/) · [More projects](https://www.chenyuzhang.com/#home)
